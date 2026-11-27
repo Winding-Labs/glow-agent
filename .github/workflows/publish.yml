@@ -1,0 +1,40 @@
+# Publishes this repo to npm as @winding-labs/glow when scripts/release-cli.sh (in the Glow monorepo) pushes a
+# v<version> tag: one commit + tag per version, mirrored from packages/cli. This file lives in packages/cli there and is
+# mirrored with it; it runs only here, in Winding-Labs/glow-agent, once per release.
+#
+# npm trusted publishing (OIDC, no NPM_TOKEN): @winding-labs/glow's trusted publisher on npmjs.com is this repo, this
+# workflow file and the `npm` environment (v* tags only). Trusted publishing accepts only GitHub-hosted runners, and
+# this public repo gets provenance.
+name: publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag is the version, on main
+        run: |
+          test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish
+        run: |
+          npm install -g npm@12.2.0
+          npm publish --access public --ignore-scripts

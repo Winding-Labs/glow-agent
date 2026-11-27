@@ -42,7 +42,7 @@ npx @winding-labs/glow run ~/code --background
 ```
 
 Only if you want it, and only while it runs: press **Run** on your queue in the Glow app, look at your phone (Face ID),
-and the tasks in it run here in Claude Code, a few at once, top of the queue first, with your own Claude Code model and effort
+and the tasks in it run here in Claude Code, a few at once, top of the queue first, on Opus 5.5 at medium effort (`GLOW_MODEL` and `GLOW_EFFORT` change it)
 (whatever `claude` uses in a terminal). For the next 5 minutes, anything you add to the queue runs too. Nothing starts by
 itself. Glow's Agents tab shows the
 queue live: what's running and its last step, what's next, what finished and what came of it, with each run's time,
@@ -83,9 +83,14 @@ Pause the computer in Glow to hold the queue.
   videos, images and listings, from its timeline in Glow and the links you add on the product's About screen), minus
   the ones you X out there. It asks Glow with this computer's key and sends nothing but the run's id; Glow answers only
   for a run it handed this computer, while it runs. It changes nothing, here or in Glow. Listing runs don't get it.
-- **What Glow keeps of a run:** its usage (how many of its tool calls failed, and how much of your Claude plan was used
-  when it started), and for 2 days its transcript (Claude Code's words, each tool or command,
+- **Replays, read once:** the same server's `glow_replay` turns a PostHog replay link from the task into a timeline
+  (pages, taps with the element's words, typing without what was typed, scrolls, pauses, console errors, failed
+  requests) and an app's frames as images, with the product's own PostHog key from the repo's `.env`. Each replay is
+  fetched once and kept in `~/.cache/glow-replays` for 30 days, so the next run reads it at once.
+- **What Glow keeps of a run:** its usage (how many of its tool calls failed), and for 2 days its transcript (Claude Code's words, each tool or command,
   the first lines of each result, its reply), keys masked and cut short, at most 256 KB, that only you can read.
+- **Your Claude account on this computer's card:** the email and plan `claude auth status` says, and how much of the
+  plan its runs saw used, sent with the runner's poll (nothing else from auth status, never a token).
 - **Up to 10 sessions at once** on a computer, even in one repo (each in its own worktree), fewer while the computer is
   busy (load per core 1.5 or more), the rest wait their turn, 3 hours each at most. Stop from Glow ends the session and
   the commands it started. Pausing the computer in Glow stops them all; Ctrl-C (or closing the terminal) stops the
@@ -113,7 +118,7 @@ Pause the computer in Glow to hold the queue.
   them all for 1Password's import (a 0600 file, after you type `export`; delete it once imported). For verification
   mail, `glow sites connect-mail` links this Mac once to a small Apps Script relay you deploy on a member of your
   `listing@` Google Group (`lib/listing-mail.gs`: read-only, answers only this Mac's key, only mail to `listing+…@`
-  from the last 30 minutes); runs get only links on the site's own domain and codes.
+  from the last 30 minutes); runs get only codes and links that land on the site (its own domain, or an auth service's link on to it).
 - `run --background` keeps it going after you close the terminal (log: `~/.glow/runner.log`); on a Mac it's a
   LaunchAgent (`~/Library/LaunchAgents/ai.meetglow.runner.plist`), so it starts again after a restart. `run stop`
   stops it and removes that. It picks up a new pairing by itself. A session the runner started can't stop it or turn

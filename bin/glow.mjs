@@ -28,7 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addPlugin, AGENTS, detect, install, installed, removePlugin, shimPath, shq, uninstall } from '../lib/agents.mjs';
-import { api, apiBase, apiOk, computerName, DEFAULT_API, dir, fingerprintText, ignoredOf, phoneOf, pinPhone, printable, readConfig, REPO_RE, repoOf, VERSION, writeConfig } from '../lib/core.mjs';
+import { api, apiBase, apiOk, computerName, DEFAULT_API, dir, fingerprintText, ignored, ignoredOf, phoneOf, pinPhone, printable, readConfig, REPO_RE, repoOf, VERSION, writeConfig } from '../lib/core.mjs';
 import { agentPlistPath, installAgent, kickAgent, launchdHere, removeAgent } from '../lib/launchd.mjs';
 import { AT_ONCE, inRunnerSession, logPath, runnerState, SESSION_ENV, startRunner } from '../lib/runner.mjs';
 
@@ -55,8 +55,8 @@ const HELP = `Glow ${VERSION}: send what your coding agents do to your Glow chan
   npx @winding-labs/glow recipes off     don't send your requests, so Glow learns no recipes from them (recipes on: again)
   npx @winding-labs/glow run [folder…]   let Glow start Claude Code sessions here (Agents tab, your queue), in the linked
                                          repos checked out under these folders (default: this one), while it runs. Each
-                                         runs like your own claude --dangerously-skip-permissions, with your Claude Code
-                                         model and effort, in a git worktree of its own
+                                         runs like your own claude --dangerously-skip-permissions, on Opus 5.5 at medium
+                                         effort, in a git worktree of its own
       --background                       keep it running after this terminal closes, and on a Mac start it again
                                          after a restart (log: ~/.glow/runner.log)
       --repo owner/name[=path]           only this repo (repeat for more); =path picks its checkout
@@ -228,7 +228,7 @@ async function setup(o) {
   const here = repoOf(process.cwd());
   if (here && !repos.includes(here) && !ignored.includes(here)) console.log(`This repo (${here}) isn’t linked. Link it to a product: ${linkUrl(cfg, here)}`);
   console.log('');
-  if (agents.includes('claude_code')) console.log(`${bold('Claude Code')}: new sessions in those repos post to Glow when they finish a reply. Restart open sessions to pick it up (and the /glow commands).`);
+  if (agents.includes('claude_code')) console.log(`${bold('Claude Code')}: new sessions in those repos start with the holds Glow keeps on their product and post to Glow when they finish a reply. Restart open sessions to pick it up (and the /glow commands).`);
   if (agents.includes('codex')) console.log(`${bold('Codex')}: open Codex and run ${bold('/hooks')} once to trust the Glow hook (Codex asks before running any new hook).`);
   console.log(`Messages you send a session from its post in Glow reach that agent${readConfig()?.messages === false ? ' (off here: npx @winding-labs/glow messages on)' : ' (npx @winding-labs/glow messages off to stop that)'}.`);
   if (agents.includes('claude_code')) console.log(`To start Claude Code sessions here from Glow (Agents tab): ${bold('npx @winding-labs/glow run')} in your code folder.`);
@@ -240,7 +240,7 @@ async function setup(o) {
 async function pair(o, agents) {
   const name = (o.name || computerName()).slice(0, 60);
   const repo = repoOf(process.cwd());
-  const start = await api({ api: o.api, dev: o.dev }, 'POST', '/api/v1/agent/pairings', { name, agents, ...(repo ? { repo } : {}) }, 15_000);
+  const start = await api({ api: o.api, dev: o.dev }, 'POST', '/api/v1/agent/pairings', { name, agents, ...(repo && !ignored(repo) ? { repo } : {}) }, 15_000);
   if (start.status === 429) fail('Too many pairings from this network. Wait 10 minutes and try again.');
   if (start.status !== 201 || !/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(start.json?.code ?? '') || typeof start.json?.secret !== 'string') {
     fail(start.status ? `Glow didn’t start the pairing (${start.status}). Try again in a minute.` : `Couldn’t reach ${apiBase(o.api)}. Check your connection and try again.`);
@@ -572,6 +572,15 @@ async function run(o) {
   if (hookVersion && /^\d+\.\d+\.\d+$/.test(VERSION) && !older(VERSION, hookVersion) && (older(hookVersion, VERSION) || fs.realpathSync(PKG) !== fs.realpathSync(dir()) || (shimNow && !shimNow.includes(SESSION_ENV)))) {
     copyFiles();
     console.log(dim(older(hookVersion, VERSION) ? `Updated Glow’s hook on this computer from ${hookVersion} to ${VERSION}.` : 'Updated Glow’s files on this computer.'));
+    // Claude Code reads ~/.glow/marketplace in place, so its next sessions have the new /glow commands. Codex runs the
+    // copy `codex plugin add` made, so it keeps the old one until the plugin is added again.
+    if (cfg.agents?.includes('codex')) {
+      try {
+        addPlugin('codex');
+      } catch (e) {
+        warn(`Codex: couldn’t update the $glow commands (${printable(e.message, 160)}). Run npx @winding-labs/glow to try again.`);
+      }
+    }
   }
   if (o.background) {
     const log = logPath();
